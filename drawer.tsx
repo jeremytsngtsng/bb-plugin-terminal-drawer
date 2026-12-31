@@ -15,6 +15,7 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
+import { usePointerCoarse } from "@/components/ui/hooks/use-pointer-coarse";
 import { CloseDialog } from "./close-dialog";
 import { matchAction, useShortcuts, type ActionId } from "./keys";
 import * as layouts from "./layout";
@@ -72,6 +73,8 @@ export function Drawer({
     getShells(key),
   );
   const shortcuts = useShortcuts();
+  const coarse = usePointerCoarse();
+  const [keyBarHost, setKeyBarHost] = useState<HTMLElement | null>(null);
 
   const [token] = useState(createDrawerToken);
   const [height, setHeight] = useState(
@@ -350,6 +353,8 @@ export function Drawer({
                         focusRequest={focusRequest}
                         drawer={token}
                         chords={chords}
+                        keyBarHost={keyBarHost}
+                        running={session.status === "running"}
                         onStatus={(next, exitCode) => {
                           if (next === "exited" && exitCode === 0) {
                             // A clean exit closes its pane.
@@ -391,6 +396,7 @@ export function Drawer({
           </div>
         )}
       </div>
+      {coarse && <div ref={setKeyBarHost} className="shrink-0" />}
       <CloseDialog
         title={
           closingSession ? layouts.terminalLabel(layout, closingSession) : null

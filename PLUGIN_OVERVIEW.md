@@ -5,6 +5,7 @@
 - Split panes, side by side or stacked, up to four on a screen.
 - A numbered list when two or more terminals are open.
 - A question before a running terminal closes.
+- On touch screens, drag to scroll and use the key bar under the terminal (Esc, Tab, Ctrl, arrows, Enter; More shows ^C, ^D, Home, End, Paste and the keyboard switch). Ctrl applies to the next key.
 
 ## Your own terminal app
 

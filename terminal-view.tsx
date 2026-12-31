@@ -1,10 +1,16 @@
-import { useBbNavigate, useSdk } from "@get-bb/plugin-sdk/app";
+import {
+  experimental_showErrorToast as showErrorToast,
+  useBbNavigate,
+  useSdk,
+} from "@get-bb/plugin-sdk/app";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { KeyBar } from "./key-bar";
 import { isChord, isMac } from "./keys";
 import { addViewer, ownsSize, type DrawerToken, type Session } from "./store";
 
@@ -51,6 +57,20 @@ function readTheme(element: Element): ITheme {
   return theme;
 }
 
+/** What xterm's own tap event carries; its types do not export it. */
+interface TapEvent extends Event {
+  initialTarget: EventTarget;
+  pageX: number;
+  pageY: number;
+}
+
+/** The control character for one typed key; other input passes unchanged. */
+function withCtrl(data: string): string {
+  if (!/^[a-zA-Z@[\]\\^_?]$/.test(data)) return data;
+  if (data === "?") return "\x7f";
+  return String.fromCharCode(data.toUpperCase().charCodeAt(0) & 31);
+}
+
 export default function TerminalView({
   terminalId,
   replaysHistory,
@@ -60,6 +80,8 @@ export default function TerminalView({
   drawer,
   chords,
   onStatus,
+  keyBarHost,
+  running,
 }: {
   terminalId: string;
   replaysHistory: boolean;
@@ -70,6 +92,9 @@ export default function TerminalView({
   drawer: DrawerToken;
   chords: RefObject<string>;
   onStatus(status: Session["status"], exitCode: number | null): void;
+  /** Where the active view draws the key bar; null on devices without touch. */
+  keyBarHost: HTMLElement | null;
+  running: boolean;
 }) {
   const sdk = useSdk();
   const navigate = useBbNavigate();
@@ -77,6 +102,13 @@ export default function TerminalView({
   const terminal = useRef<Terminal | null>(null);
   const report = useRef(onStatus);
   report.current = onStatus;
+  // Ctrl is armed for one key: state draws it, the ref is for onData.
+  const [ctrl, setCtrl] = useState(false);
+  const ctrlArmed = useRef(false);
+  const armCtrl = (on: boolean) => {
+    ctrlArmed.current = on;
+    setCtrl(on);
+  };
 
   useEffect(() => {
     const element = container.current;
@@ -100,6 +132,28 @@ export default function TerminalView({
     term.loadAddon(new WebLinksAddon((_event, url) => navigate.openUrl(url)));
     term.open(element);
     terminal.current = term;
+    // xterm's touch gestures cancel the mouse events of a tap. Send them again,
+    // so that a tap still focuses, opens links and reaches mouse-aware programs.
+    const onTap = (event: Event) => {
+      const { initialTarget, pageX, pageY } = event as TapEvent;
+      for (const type of ["mousemove", "mousedown", "mouseup", "click"]) {
+        initialTarget.dispatchEvent(
+          new MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            detail: 1,
+            buttons: type === "mousedown" ? 1 : 0,
+            clientX: pageX - window.scrollX,
+            clientY: pageY - window.scrollY,
+          }),
+        );
+      }
+    };
+    element.addEventListener("-xterm-gesturetap", onTap, {
+      capture: true,
+      signal: abort.signal,
+    });
 
     term.attachCustomKeyEventHandler((event) => {
       // False leaves the event to bb's window handler and types nothing.
@@ -151,7 +205,12 @@ export default function TerminalView({
     let replaying = replaysHistory;
     const encoder = new TextEncoder();
     term.onData((data) => {
-      if (!replaying) void send(encoder.encode(data));
+      if (replaying) return;
+      if (ctrlArmed.current) {
+        armCtrl(false);
+        data = withCtrl(data);
+      }
+      void send(encoder.encode(data));
     });
     term.onBinary((data) => {
       if (!replaying) {
@@ -257,6 +316,7 @@ export default function TerminalView({
       themes.disconnect();
       leave();
       terminal.current = null;
+      armCtrl(false);
       term.dispose();
     };
   }, [terminalId]);
@@ -268,5 +328,61 @@ export default function TerminalView({
     terminal.current.focus();
   }, [terminalId, isActive, focusTick]);
 
-  return <div ref={container} className="h-full w-full" />;
+  const sendKey = (data: string) => {
+    armCtrl(false);
+    terminal.current?.input(data);
+  };
+
+  const paste = async () => {
+    const term = terminal.current;
+    if (!term) return;
+    armCtrl(false);
+    try {
+      // Also throws on plain http, where navigator.clipboard is missing.
+      const text = await navigator.clipboard.readText();
+      if (terminal.current !== term) return;
+      term.focus();
+      term.paste(text);
+    } catch {
+      const message =
+        "Unable to read clipboard. Use your keyboard's Paste action.";
+      // The same text twice shows once; the raw cause would not help.
+      showErrorToast({ error: new Error(message), fallbackMessage: message });
+    }
+  };
+
+  return (
+    <>
+      <div ref={container} className="h-full w-full" />
+      {isActive &&
+        keyBarHost &&
+        createPortal(
+          <KeyBar
+            ctrl={ctrl}
+            disabled={!running}
+            onCtrl={(on) => {
+              if (!terminal.current) return;
+              // Focus first: a focus report would use up the armed Ctrl.
+              if (on) terminal.current.focus();
+              armCtrl(on);
+            }}
+            onKey={sendKey}
+            onArrow={(letter) => {
+              const term = terminal.current;
+              if (!term) return;
+              const prefix = term.modes.applicationCursorKeysMode ? "O" : "[";
+              sendKey(`\x1b${prefix}${letter}`);
+            }}
+            onPaste={() => void paste()}
+            onKeyboard={() => {
+              const term = terminal.current;
+              if (!term) return;
+              if (document.activeElement === term.textarea) term.blur();
+              else term.focus();
+            }}
+          />,
+          keyBarHost,
+        )}
+    </>
+  );
 }
