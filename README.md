@@ -7,6 +7,9 @@ the one bb's "Start terminal" opens, in the thread's environment.
 
 - Toggle with Cmd+B on macOS, or the bottom-panel button left of the
   right-panel button.
+- On touch screens, drag to scroll and use the key bar under the terminal (Esc,
+  Tab, Ctrl, arrows, Enter; More shows ^C, ^D, Home, End, Paste and the keyboard
+  switch). Ctrl applies to the next key.
 - Split right or down, up to 4 panes. Two or more terminals show a list.
 - `+` opens the default shell in the drawer. The chevron beside it opens the
   launch menu: "Default shell", then the terminal apps bb detects on this

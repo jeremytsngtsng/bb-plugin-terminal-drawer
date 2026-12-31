@@ -19,6 +19,9 @@ this is a UI feature for the user.
 | Next / previous | Cmd+Shift+] / Cmd+Shift+[ |
 | Toggle list | Cmd+Shift+L |
 
+- On touch screens, drag to scroll and use the key bar under the terminal (Esc,
+  Tab, Ctrl, arrows, Enter; More shows ^C, ^D, Home, End, Paste and the keyboard
+  switch). Ctrl applies to the next key.
 - Except the toggle, keys work only while the drawer has focus.
 - Defaults are macOS only. Rebind any key in Settings > Keyboard.
 - The launch menu lists "Default shell", then the terminal apps bb detects on
