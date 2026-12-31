@@ -23,7 +23,8 @@ function Key({
       aria-pressed={pressed}
       disabled={disabled}
       // Keeps focus and the soft keyboard in the terminal.
-      onPointerDown={(e) => e.preventDefault()}
+      // iOS Safari still moves focus on mousedown after a prevented pointerdown.
+      onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={cn(
         "flex h-11 min-w-0 flex-1 touch-manipulation select-none items-center justify-center rounded-md font-mono text-xs font-medium text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground active:bg-state-active active:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40",
