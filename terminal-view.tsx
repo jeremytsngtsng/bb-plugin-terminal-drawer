@@ -57,6 +57,13 @@ function readTheme(element: Element): ITheme {
   return theme;
 }
 
+/** What xterm's own tap event carries; its types do not export it. */
+interface TapEvent extends Event {
+  initialTarget: EventTarget;
+  pageX: number;
+  pageY: number;
+}
+
 /** The control character for one typed key; other input passes unchanged. */
 function withCtrl(data: string): string {
   if (!/^[a-zA-Z@[\]\\^_?]$/.test(data)) return data;
@@ -125,8 +132,25 @@ export default function TerminalView({
     term.loadAddon(new WebLinksAddon((_event, url) => navigate.openUrl(url)));
     term.open(element);
     terminal.current = term;
-    // Touch gestures cancel the click, so a tap must focus here.
-    element.addEventListener("-xterm-gesturetap", () => term.focus(), {
+    // xterm's touch gestures cancel the mouse events of a tap. Send them again,
+    // so that a tap still focuses, opens links and reaches mouse-aware programs.
+    const onTap = (event: Event) => {
+      const { initialTarget, pageX, pageY } = event as TapEvent;
+      for (const type of ["mousemove", "mousedown", "mouseup", "click"]) {
+        initialTarget.dispatchEvent(
+          new MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            detail: 1,
+            buttons: type === "mousedown" ? 1 : 0,
+            clientX: pageX - window.scrollX,
+            clientY: pageY - window.scrollY,
+          }),
+        );
+      }
+    };
+    element.addEventListener("-xterm-gesturetap", onTap, {
       capture: true,
       signal: abort.signal,
     });
